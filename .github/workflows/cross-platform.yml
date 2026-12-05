@@ -1,0 +1,157 @@
+name: Cross-platform
+
+# The same battles on Linux x86_64, macOS ARM64 and Windows x86_64 must give the same results bit
+# for bit. Each OS job runs the unit tests and the Python package's tests, replays the public
+# example battles against the game's own traces (every one must match to the end), and writes a
+# digest of a fixed set of Ladder battles (.github/scripts/cross_platform_digest.py). The compare
+# job then requires the three digests to be equal.
+#
+# The game tables are built from the game's public asset CDN (crforge.assetSource=cdn): only the
+# files the table loaders read, each checked against the SHA-1 its fingerprint.json lists. Nothing
+# fetched is committed; it is kept in the Actions cache between runs.
+
+on:
+  push:
+    branches: [ main, 'ci/**' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  os:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, macos-latest, windows-latest ]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: wrapper
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.0
+
+      # An absolute path outside the checkout, in the form Java takes on each OS (D:/a/... on
+      # Windows, from Git Bash's pwd -W).
+      - name: Locate the table cache
+        run: |
+          parent=$(cd .. && (pwd -W 2>/dev/null || pwd))
+          version=$(sed -n 's/^version=//p' crforge-data.lock)
+          echo "CRFORGE_CACHE=$parent/crforge-cache" >> "$GITHUB_ENV"
+          echo "DATA_VERSION=$version" >> "$GITHUB_ENV"
+          echo "CRFORGE_ARGS=-Pcrforge.assetSource=cdn -Pcrforge.cache=$parent/crforge-cache" >> "$GITHUB_ENV"
+
+      - name: Cache the game tables
+        uses: actions/cache@v4
+        with:
+          path: ../crforge-cache
+          key: crforge-cache-${{ runner.os }}-${{ hashFiles('crforge-data.lock', 'tables/src/main/resources/org/crforge/tables/data-versions.json') }}
+
+      - name: Unit tests
+        run: ./gradlew test --continue $CRFORGE_ARGS
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports-${{ matrix.os }}
+          path: '**/build/reports/tests/'
+          if-no-files-found: ignore
+
+      # The public example battles of the lock's version, played on the battle core and compared
+      # with the game's own trace tick by tick. coverageScore measures and does not fail on a
+      # mismatch, so the score is checked here: every battle must match to the end.
+      - name: Example battles against the game's traces
+        run: |
+          ./gradlew :conformance:coverageScore $CRFORGE_ARGS \
+            -Pcrforge.dataVersion=$DATA_VERSION \
+            -Pcrforge.coverage="$(pwd -W 2>/dev/null || pwd)/examples/$DATA_VERSION"
+          score=conformance/build/coverage/score-$DATA_VERSION.json
+          cat "$score"
+          uv run --no-project python - "$score" <<'PY'
+          import json, sys
+          s = json.load(open(sys.argv[1], encoding="utf-8"))
+          if s["battles"] < 1 or s["to_the_end"] != 100.0 or s["ticks_agreed"] != 100.0:
+              sys.exit(f"example battles: {s['to_the_end']}% to the end, {s['ticks_agreed']}% of ticks")
+          PY
+          mkdir -p cross-platform
+          cp "$score" cross-platform/
+
+      - name: Install the env module and build the tables
+        run: ./gradlew :env:installDist :tables:dataVersionTables $CRFORGE_ARGS -Pcrforge.dataVersion=$DATA_VERSION
+
+      - name: Python package tests
+        working-directory: python
+        run: |
+          uv sync --locked --extra dev
+          uv run pytest -rs --install=../env/build/install/env --tables="$CRFORGE_CACHE/tables/$DATA_VERSION"
+
+      - name: Digest of a fixed set of battles
+        working-directory: python
+        run: |
+          uv run python ../.github/scripts/cross_platform_digest.py \
+            --install ../env/build/install/env \
+            --tables "$CRFORGE_CACHE/tables/$DATA_VERSION" \
+            --out ../cross-platform/digest.json
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cross-platform-${{ matrix.os }}
+          path: cross-platform/
+
+  compare:
+    needs: os
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: cross-platform-*
+          path: results
+
+      - name: The digests must be equal
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          from pathlib import Path
+          rows = []
+          for d in sorted(Path("results").iterdir()):
+              r = json.loads((d / "digest.json").read_text(encoding="utf-8"))
+              rows.append((d.name.removeprefix("cross-platform-"), r))
+          if len(rows) != 3:
+              sys.exit(f"expected 3 digests, found {len(rows)}")
+          lines = ["| OS | platform | data version | battles finished | digest |", "|---|---|---|---:|---|"]
+          for name, r in rows:
+              lines.append(f"| {name} | {r['platform']} | {r['data_version']} | {r['episodes_finished']} | `{r['digest'][:16]}` |")
+          same = len({r["digest"] for _, r in rows}) == 1
+          if not same:
+              base = rows[0][1]["checkpoints"]
+              for name, r in rows[1:]:
+                  first = next((k for k in base if r["checkpoints"].get(k) != base[k]), None)
+                  lines.append(f"\n{name} first differs from {rows[0][0]} by step {first}")
+          lines.append("\n**Identical on all three platforms.**" if same else "\n**The digests differ.**")
+          text = "\n".join(lines)
+          print(text)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+              f.write(text + "\n")
+          sys.exit(0 if same else 1)
+          PY
