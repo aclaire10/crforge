@@ -6,6 +6,8 @@
 
 package org.crforge.desktop.replay;
 
+import com.fasterxml.jackson.core.util.DefaultIndenter;
+import com.fasterxml.jackson.core.util.DefaultPrettyPrinter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.IOException;
@@ -133,7 +135,11 @@ public final class ExampleReplay {
    * @throws IOException when the document cannot be written as JSON
    */
   public static String text(ObjectNode document) throws IOException {
-    return MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(document) + "\n";
+    // "\n" on every OS: Jackson's default indenter ends lines with the system's separator, which
+    // would make the file differ on Windows.
+    DefaultPrettyPrinter printer =
+        new DefaultPrettyPrinter().withObjectIndenter(new DefaultIndenter("  ", "\n"));
+    return MAPPER.writer(printer).writeValueAsString(document) + "\n";
   }
 
   /** Uses every champion slot ability of a side that may be used now. */
