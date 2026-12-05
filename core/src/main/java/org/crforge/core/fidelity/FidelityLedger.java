@@ -166,7 +166,9 @@ public final class FidelityLedger {
 
   private static String toBinaryName(Path root, Path classFile) {
     String relative = root.relativize(classFile).toString();
-    return relative.substring(0, relative.length() - ".class".length()).replace('/', '.');
+    // The path's own separator: '/' on macOS and Linux, '\\' on Windows.
+    String separator = classFile.getFileSystem().getSeparator();
+    return relative.substring(0, relative.length() - ".class".length()).replace(separator, ".");
   }
 
   /**
