@@ -228,7 +228,7 @@ def as_player(model: Policy, obs_ints: int, device: torch.device):
                 torch.from_numpy(observation[None, :obs_ints].copy()).to(device),
                 torch.from_numpy(mask[None].astype(bool)).to(device),
             )
-        odds = np.cumsum(torch.softmax(logits[0], 0).double().cpu().numpy())
+        odds = np.cumsum(torch.softmax(logits[0], 0).cpu().double().numpy())
         return int(min(np.searchsorted(odds, rng.random() * odds[-1], side="right"), len(odds) - 1))
 
     return play
