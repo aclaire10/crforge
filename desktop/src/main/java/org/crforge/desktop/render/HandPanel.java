@@ -168,7 +168,7 @@ final class HandPanel {
             : "SIDE "
                 + side
                 + " / "
-                + view.getOrientation().sideName(side).toUpperCase(Locale.ROOT)
+                + view.sideLabel(side).toUpperCase(Locale.ROOT)
                 + "   /   "
                 + player.crowns()
                 + " crowns");

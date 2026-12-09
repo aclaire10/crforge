@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -80,6 +81,8 @@ public final class ReplayFile {
    * @param gameMode the game mode row's name, or its id when the tables do not hold it
    * @param location the location row's name, or its id
    * @param decks each side's deck, by card row name or id, in the replay's order
+   * @param players each side's player name as its avatar gives it ({@code battle.avatarN.name}),
+   *     null where the replay gives none
    * @param endTick the replay's last tick, or -1 when it gives none
    * @param commands how many commands it holds
    * @param commandTypes how many commands of each type, in the order the types first appear
@@ -88,6 +91,7 @@ public final class ReplayFile {
       String gameMode,
       String location,
       List<List<String>> decks,
+      List<String> players,
       int endTick,
       int commands,
       Map<Integer, Integer> commandTypes) {}
@@ -308,6 +312,20 @@ public final class ReplayFile {
     lines.add("  recorded on: " + recordedOn());
     lines.add("  data version: " + dataVersionLine());
     lines.add("  game mode: " + header.gameMode() + ", location " + header.location());
+    for (int side = 0; side < header.players().size(); side++) {
+      String player = header.players().get(side);
+      if (player != null) {
+        lines.add(
+            "  side "
+                + side
+                + " player ("
+                + view.sideName(side)
+                + ", "
+                + (view.atTop(side) ? "top" : "bottom")
+                + "): "
+                + player);
+      }
+    }
     for (int side = 0; side < header.decks().size(); side++) {
       lines.add(
           "  side "
@@ -375,6 +393,11 @@ public final class ReplayFile {
       }
       decks.add(List.copyOf(names));
     }
+    List<String> players = new ArrayList<>();
+    for (int side = 0; side < 2; side++) {
+      JsonNode name = battle.path("avatar" + side).path("name");
+      players.add(name.isTextual() && !name.asText().isBlank() ? name.asText() : null);
+    }
     Map<Integer, Integer> types = new LinkedHashMap<>();
     int commands = 0;
     for (JsonNode command : document.path("cmd")) {
@@ -385,6 +408,7 @@ public final class ReplayFile {
         name(battle.path("gamemode"), mapping),
         name(battle.path("location"), mapping),
         List.copyOf(decks),
+        Collections.unmodifiableList(players),
         document.path("endTick").asInt(-1),
         commands,
         types);

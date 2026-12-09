@@ -8,6 +8,8 @@ package org.crforge.desktop.render;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.Arrays;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -72,5 +74,29 @@ class ViewStateTest {
     assertThat(view.getOrientation()).isEqualTo(ViewOrientation.SIDE_1);
     view.flip();
     assertThat(view.isAnnotations()).isFalse();
+  }
+
+  @Test
+  @DisplayName("a side is named by its colour, with its player's name when a replay gives one")
+  void aSideIsNamedByColourAndPlayer() {
+    ViewState view = ViewState.replay();
+    assertThat(view.sideLabel(0)).isEqualTo("red");
+    assertThat(view.sideLabel(1)).isEqualTo("blue");
+
+    view.setPlayers(List.of("MODEL", "SCRIPTED BOT"));
+    assertThat(view.sideLabel(0)).isEqualTo("red (MODEL)");
+    assertThat(view.sideLabel(1)).isEqualTo("blue (SCRIPTED BOT)");
+
+    // F swaps the colours; each player's name stays with its side.
+    view.flip();
+    assertThat(view.sideLabel(0)).isEqualTo("blue (MODEL)");
+    assertThat(view.sideLabel(1)).isEqualTo("red (SCRIPTED BOT)");
+
+    // A side without a name, a blank name, or no names at all: the colour alone.
+    view.setPlayers(Arrays.asList(null, " "));
+    assertThat(view.sideLabel(0)).isEqualTo("blue");
+    assertThat(view.sideLabel(1)).isEqualTo("red");
+    view.setPlayers(null);
+    assertThat(view.sideLabel(0)).isEqualTo("blue");
   }
 }
