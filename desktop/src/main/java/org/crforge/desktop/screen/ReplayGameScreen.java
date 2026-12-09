@@ -131,6 +131,7 @@ public class ReplayGameScreen implements Screen {
    */
   public ReplayGameScreen(ReplayFile replay, DataVersions versions, Browser browser) {
     this.player = new ReplayPlayer(replay, versions.current());
+    view.setPlayers(replay.header().players());
     this.versions = versions;
     this.browser = browser;
     this.renderer = new BattleRenderer();
@@ -216,6 +217,7 @@ public class ReplayGameScreen implements Screen {
       return;
     }
     player = new ReplayPlayer(replay, versions.current());
+    view.setPlayers(replay.header().players());
     selected = index;
     workspace.reset();
     newAreaHits.clear();
@@ -353,7 +355,7 @@ public class ReplayGameScreen implements Screen {
       newAreaHits.addAll(player.drainAreaHits());
       logStop();
       ViewOrientation orientation = view.getOrientation();
-      BattleFrame frame = BattleAdapter.frame(session, orientation::sideName);
+      BattleFrame frame = BattleAdapter.frame(session, view::sideLabel);
       List<String> status = new ArrayList<>(player.statusLines(orientation));
       status.addAll(NOTES);
       if (renderer.isDrawCellCosts()) {

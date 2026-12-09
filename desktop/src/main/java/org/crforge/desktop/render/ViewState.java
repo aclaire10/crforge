@@ -35,6 +35,9 @@ public final class ViewState {
   /** Whether the text annotations are drawn. */
   @Getter private boolean annotations = true;
 
+  /** Each side's player name, as a replay's avatar gives it, or null for none. */
+  private final String[] players = new String[2];
+
   private ViewState(ViewOrientation orientation, boolean flippable) {
     this.orientation = orientation;
     this.flippable = flippable;
@@ -69,6 +72,33 @@ public final class ViewState {
     }
     orientation = orientation.toggled();
     return true;
+  }
+
+  /**
+   * Names each side's player, as a replay's avatars give them, so the screen can say who is who
+   * beside each side's colour ({@link #sideLabel}). It changes only what is drawn.
+   *
+   * @param names side 0's and side 1's player names, null (or a list without them) for none
+   */
+  public void setPlayers(List<String> names) {
+    for (int side = 0; side < players.length; side++) {
+      String name = names == null || side >= names.size() ? null : names.get(side);
+      players[side] = name == null || name.isBlank() ? null : name;
+    }
+  }
+
+  /**
+   * The name the screen gives a side: its colour ({@link ViewOrientation#sideName}), followed by
+   * its player's name in brackets when one is known, such as "red (MODEL)". The colour follows the
+   * orientation, so it changes when {@code F} flips the view; the player's name stays with its
+   * side.
+   *
+   * @param side 0 or 1
+   */
+  public String sideLabel(int side) {
+    String colour = orientation.sideName(side);
+    String player = side == 0 || side == 1 ? players[side] : null;
+    return player == null ? colour : colour + " (" + player + ")";
   }
 
   /** Shows the text annotations when hidden, hides them when shown. */

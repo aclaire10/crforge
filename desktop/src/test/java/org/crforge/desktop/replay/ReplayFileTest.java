@@ -88,6 +88,12 @@ class ReplayFileTest {
             "  side 1 deck (blue, bottom): " + String.join(", ", replay.header().decks().get(1)));
     assertThat(replay.describe(ViewOrientation.SIDE_0))
         .contains("  side 1 deck (red, top): " + String.join(", ", replay.header().decks().get(1)));
+    // Each side's player, as its avatar names it, with the same colour and place.
+    assertThat(replay.header().players()).containsExactly("Test Player A", "Test Player B");
+    assertThat(lines)
+        .contains(
+            "  side 0 player (red, top): Test Player A",
+            "  side 1 player (blue, bottom): Test Player B");
     assertThat(lines)
         .contains(
             "  end tick: 400",

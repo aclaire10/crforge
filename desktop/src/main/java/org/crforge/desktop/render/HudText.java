@@ -57,7 +57,7 @@ public record HudText(
       result =
           frame.winner() < 0
               ? "DRAW!"
-              : orientation.sideName(frame.winner()).toUpperCase(Locale.ROOT) + " WINS!";
+              : view.sideLabel(frame.winner()).toUpperCase(Locale.ROOT) + " WINS!";
     }
     return new HudText(
         crowns,
